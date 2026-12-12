@@ -8,6 +8,20 @@ The application is designed to be safe and transparent. Every operation can be p
 
 ---
 
+# Download
+
+Download the Windows installer from the [latest release](https://github.com/styeer1/SortMyPhotos/releases/latest).
+See [CHANGELOG.md](CHANGELOG.md) for what is new.
+
+To run from source (Python 3.13):
+
+```
+pip install -r requirements.txt
+python app.py
+```
+
+---
+
 # Screenshot
 
 <img width="1127" height="1020" alt="image" src="https://github.com/user-attachments/assets/e4ce17fb-dda8-460c-a5f5-e27f6354a7a4" />
@@ -393,6 +407,6 @@ The application is built using:
 
 # License
 
-This project is currently under development.
+SortMyPhotos is free software under the [MIT License](LICENSE).
 
-License will be defined in the future.
+Place data: © GeoNames (https://www.geonames.org/), CC BY 4.0.
