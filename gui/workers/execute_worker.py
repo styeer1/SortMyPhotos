@@ -10,7 +10,7 @@ class ExecuteWorker(QObject):
 
     progress_changed = Signal(int, int, str)
     finished = Signal()
-    error = Signal(str)
+    error = Signal(str, str)  # error class name, error message
 
     def __init__(
         self,
@@ -42,4 +42,4 @@ class ExecuteWorker(QObject):
             )
             self.finished.emit()
         except Exception as error:
-            self.error.emit(str(error))
+            self.error.emit(type(error).__name__, str(error))

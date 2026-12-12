@@ -5,7 +5,7 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('assets\\app_icon.ico', 'assets'), ('version.txt', '.')],
+    datas=[('assets\\app_icon.ico', 'assets'), ('version.txt', '.'), ('assets\\places.tsv.gz', 'assets'), ('assets\\GEONAMES_LICENSE.txt', 'assets')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

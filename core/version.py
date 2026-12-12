@@ -1,6 +1,11 @@
 from pathlib import Path
 
+from core.resource_path import resource_path
+
 
 def get_version() -> str:
-    version_file = Path(__file__).resolve().parent.parent / "version.txt"
-    return version_file.read_text().strip()
+    """Return the application version from version.txt, or "" if unavailable."""
+    try:
+        return Path(resource_path("version.txt")).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""

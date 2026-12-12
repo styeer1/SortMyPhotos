@@ -1,0 +1,9 @@
+The file places.tsv.gz is derived from GeoNames data (cities1000.zip):
+https://www.geonames.org/
+
+GeoNames data is licensed under the Creative Commons Attribution 4.0 License:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: only the place name, coordinates, country code and population of
+towns and villages were kept; city districts and historical places were removed.
+Regenerate with: python tools/build_places.py cities1000.zip

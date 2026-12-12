@@ -1,0 +1,15 @@
+# Build output
+build/
+dist/
+installer_output/
+__pycache__/
+*.pyc
+
+# Personal data and notes (not for the public repository)
+rename_log.txt
+rename_backup.json
+roadmap.txt
+tests/photos_test/
+
+# Editor
+.vscode/

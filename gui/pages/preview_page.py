@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -15,6 +17,84 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from core.i18n import tr
+from core.time_shift import format_time_shift, list_cameras
+
+
+# English texts; translated with tr() when shown.
+DATE_SOURCE_DESCRIPTIONS = {
+    "EXIF": "Date taken, read from the photo's EXIF metadata.",
+    "VIDEO": "Recording date, read from the video's metadata.",
+    "NAME": "Date read from the file name (e.g. WhatsApp, screenshots).",
+    "FILE": "File modification date. It may be the date the file was copied or "
+            "downloaded, not the date it was taken.",
+}
+
+
+def build_execution_error_message(
+    error_kind: str, error_message: str, log_file_path: str = ""
+) -> str:
+    """Convert technical execute error text into a user-friendly message."""
+    lower_message = error_message.lower()
+
+    if error_kind == "PlanOutdatedError":
+        return tr(
+            "No files were changed.\n\n"
+            "Files in the folder changed after the preview was created. "
+            "Please go back and create a new preview.\n\n"
+            "Details:\n{details}"
+        ).format(details=error_message)
+
+    if error_kind == "RollbackFailedError":
+        return tr(
+            "The operation failed and some files could not be returned "
+            "to their original place automatically.\n\n"
+            "Please check the files listed below.\n\n"
+            "{details}\n\n"
+            "The list of planned changes is saved in the log:\n{log}"
+        ).format(details=error_message, log=log_file_path)
+
+    if error_kind == "OperationRolledBackError":
+        hint = ""
+
+        if "permission" in lower_message or "winerror 32" in lower_message:
+            hint = tr(
+                "A file is probably open in another program. Close it and try again."
+            ) + "\n\n"
+
+        return tr(
+            "The operation failed, but all files were returned to their "
+            "original state. Nothing was changed.\n\n"
+            "{hint}Technical details:\n{details}"
+        ).format(hint=hint, details=error_message)
+
+    if "temporary file already exists" in lower_message:
+        return tr(
+            "The operation could not continue because a temporary working file "
+            "already exists in the selected folder.\n\n"
+            "Try removing old temporary files and run the operation again."
+        )
+
+    if "permission" in lower_message:
+        return tr(
+            "The operation could not continue because the application does not "
+            "have permission to access one or more files.\n\n"
+            "Close any programs that may be using the files and try again."
+        )
+
+    if "file not found" in lower_message or "no such file" in lower_message:
+        return tr(
+            "The operation could not continue because one or more files were not found.\n\n"
+            "The selected folder may have changed since preview was created. "
+            "Please go back, create a new preview, and try again."
+        )
+
+    return tr(
+        "The operation could not be completed.\n\n"
+        "Please review the selected folder and try again.\n\n"
+        "Technical details:\n{details}"
+    ).format(details=error_message)
 
 
 class PreviewPage(QWidget):
@@ -40,21 +120,25 @@ class PreviewPage(QWidget):
         main_layout.setSpacing(16)
         self.setLayout(main_layout)
 
-        title_label = QLabel("Preview operations")
+        def bold(text, tooltip=""):
+            label = QLabel(text)
+            font = label.font()
+            font.setBold(True)
+            label.setFont(font)
+            label.setToolTip(tooltip)
+            return label
+
+        title_label = bold(
+            tr("Preview operations"),
+            tr("This page shows all planned file operations before execution."),
+        )
         title_font = title_label.font()
         title_font.setPointSize(16)
-        title_font.setBold(True)
         title_label.setFont(title_font)
-        title_label.setToolTip(
-            "This page shows all planned file operations before execution."
-        )
         main_layout.addWidget(title_label)
 
-        subtitle_label = QLabel("Review planned operations before execution.")
+        subtitle_label = QLabel(tr("Review planned operations before execution."))
         subtitle_label.setWordWrap(True)
-        subtitle_label.setToolTip(
-            "Check file names, target folders, and status before you continue."
-        )
         main_layout.addWidget(subtitle_label)
 
         preview_frame = QFrame()
@@ -65,25 +149,21 @@ class PreviewPage(QWidget):
         preview_layout.setSpacing(10)
         preview_frame.setLayout(preview_layout)
 
-        table_title = QLabel("Planned operations")
-        table_title_font = table_title.font()
-        table_title_font.setBold(True)
-        table_title.setFont(table_title_font)
-        table_title.setToolTip(
-            "Each row shows one planned rename, move, or copy operation."
-        )
-        preview_layout.addWidget(table_title)
+        preview_layout.addWidget(bold(
+            tr("Planned operations"),
+            tr("Each row shows one planned rename, move, or copy operation."),
+        ))
 
         self.preview_table = QTableWidget()
         self.preview_table.setColumnCount(6)
         self.preview_table.setHorizontalHeaderLabels(
             [
-                "Old name",
-                "New name",
-                "Date",
-                "Date source",
-                "Target folder",
-                "Status",
+                tr("Old name"),
+                tr("New name"),
+                tr("Date"),
+                tr("Date source"),
+                tr("Target folder"),
+                tr("Status"),
             ]
         )
         self.preview_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -92,8 +172,8 @@ class PreviewPage(QWidget):
         self.preview_table.setAlternatingRowColors(True)
         self.preview_table.verticalHeader().setVisible(False)
         self.preview_table.setToolTip(
-            "Preview of all planned operations. Status OK means the file will be processed. "
-            "Status SKIP means no change is needed."
+            tr("Preview of all planned operations. Status OK means the file will be processed. "
+               "Status SKIP means no change is needed.")
         )
 
         header = self.preview_table.horizontalHeader()
@@ -103,83 +183,68 @@ class PreviewPage(QWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(4, QHeaderView.Interactive)
         header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
-
-        self.preview_table.setColumnWidth(4, 260)
+        self.preview_table.setColumnWidth(4, 160)
 
         preview_layout.addWidget(self.preview_table, 1)
 
-        summary_title = QLabel("Preview summary")
-        summary_title_font = summary_title.font()
-        summary_title_font.setBold(True)
-        summary_title.setFont(summary_title_font)
-        summary_title.setToolTip(
-            "Summary of detected files, planned operations, skipped files, and errors."
-        )
-        preview_layout.addWidget(summary_title)
+        preview_layout.addWidget(bold(
+            tr("Preview summary"),
+            tr("Summary of detected files, planned operations, skipped files, and errors."),
+        ))
 
-        self.summary_label = QLabel("No preview loaded.")
+        self.notes_label = QLabel("")
+        self.notes_label.setWordWrap(True)
+        self.notes_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.notes_label.setVisible(False)
+        preview_layout.addWidget(self.notes_label)
+
+        self.summary_label = QLabel(tr("No preview loaded."))
         self.summary_label.setWordWrap(True)
-        self.summary_label.setToolTip(
-            "Shows the main statistics for the current preview."
-        )
         preview_layout.addWidget(self.summary_label)
 
-        conflicts_title = QLabel("Conflicts")
-        conflicts_title_font = conflicts_title.font()
-        conflicts_title_font.setBold(True)
-        conflicts_title.setFont(conflicts_title_font)
-        conflicts_title.setToolTip(
-            "If conflicts are listed here, execution will be blocked until they are resolved."
-        )
-        preview_layout.addWidget(conflicts_title)
+        preview_layout.addWidget(bold(
+            tr("Conflicts"),
+            tr("If conflicts are listed here, execution will be blocked until they are resolved."),
+        ))
 
-        self.conflicts_label = QLabel("No conflicts.")
+        self.conflicts_label = QLabel(tr("No conflicts."))
         self.conflicts_label.setWordWrap(True)
-        self.conflicts_label.setToolTip(
-            "Shows file name or path conflicts detected during preview."
-        )
         preview_layout.addWidget(self.conflicts_label)
 
-        self.progress_title_label = QLabel("Execution progress")
-        progress_title_font = self.progress_title_label.font()
-        progress_title_font.setBold(True)
-        self.progress_title_label.setFont(progress_title_font)
-        self.progress_title_label.setToolTip(
-            "Shows progress while files are being processed."
+        self.progress_title_label = bold(
+            tr("Execution progress"), tr("Shows progress while files are being processed.")
         )
         preview_layout.addWidget(self.progress_title_label)
 
         self.progress_status_label = QLabel("")
         self.progress_status_label.setWordWrap(True)
-        self.progress_status_label.setToolTip(
-            "Shows the current file operation in progress."
-        )
         preview_layout.addWidget(self.progress_status_label)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setMinimum(0)
         self.progress_bar.setValue(0)
-        self.progress_bar.setToolTip(
-            "Progress of the current execute operation."
-        )
         preview_layout.addWidget(self.progress_bar)
 
         main_layout.addWidget(preview_frame, 1)
 
         button_row = QHBoxLayout()
+
+        self.time_shift_button = QPushButton(tr("Time correction..."))
+        self.time_shift_button.setToolTip(
+            tr("Shift the time of photos from a camera that had a wrongly set clock.")
+        )
+        self.time_shift_button.clicked.connect(self._handle_time_shift)
+        button_row.addWidget(self.time_shift_button)
+
         button_row.addStretch()
 
-        self.back_button = QPushButton("Back")
-        self.back_button.setToolTip(
-            "Return to the setup page without changing any files."
-        )
+        self.back_button = QPushButton(tr("Back"))
+        self.back_button.setToolTip(tr("Return to the setup page without changing any files."))
         self.back_button.clicked.connect(self.back_requested.emit)
         button_row.addWidget(self.back_button)
 
-        self.execute_button = QPushButton("Execute")
-        self.execute_button.setToolTip(
-            "Run the planned operations shown in this preview."
-        )
+        self.execute_button = QPushButton(tr("Execute"))
+        self.execute_button.setToolTip(tr("Run the planned operations shown in this preview."))
         self.execute_button.clicked.connect(self._handle_execute)
         button_row.addWidget(self.execute_button)
 
@@ -187,29 +252,59 @@ class PreviewPage(QWidget):
 
         self._reset_progress_ui()
 
-    def _set_table_item(self, row: int, column: int, text: str) -> None:
+    def _set_table_item(self, row: int, column: int, text: str, tooltip: str = "") -> None:
         """Create and assign a non-editable table item."""
         item = QTableWidgetItem(text)
         item.setFlags(item.flags() & ~Qt.ItemIsEditable)
-        item.setToolTip(text)
+        item.setToolTip(tooltip or text)
         self.preview_table.setItem(row, column, item)
+
+    def _display_name(self, path: Path) -> str:
+        """File name, with its subfolder when it is not in the selected folder."""
+        try:
+            relative = path.relative_to(self.current_folder_path)
+        except ValueError:
+            return path.name
+        return str(relative)
+
+    def _display_folder(self, folder: Path) -> str:
+        """Target folder relative to the selected folder."""
+        try:
+            relative = Path(folder).relative_to(self.current_folder_path)
+        except ValueError:
+            return str(folder)
+        return str(relative) if str(relative) != "." else tr("(selected folder)")
 
     def _fill_preview_table(self, rename_plan) -> None:
         """Fill preview table from RenamePlan operations."""
         self.preview_table.setRowCount(len(rename_plan.operations))
 
         for row, operation in enumerate(rename_plan.operations):
-            target_folder_text = str(operation.target_folder)
-
-            status_text = "SKIP" if operation.skipped else "OK"
+            status_text = tr("SKIP") if operation.skipped else "OK"
             date_text = operation.photo_date.strftime("%Y-%m-%d %H:%M:%S")
+            date_tooltip = date_text
+            shift_text = format_time_shift(operation.time_shift)
 
-            self._set_table_item(row, 0, operation.original_name)
+            if shift_text:
+                original = operation.photo_date - operation.time_shift
+                date_text = f"{date_text}  ({shift_text})"
+                date_tooltip = tr("Corrected time. Original time: {date}").format(
+                    date=f"{original:%Y-%m-%d %H:%M:%S}"
+                )
+
+            self._set_table_item(row, 0, self._display_name(operation.source_path),
+                                 str(operation.source_path))
             self._set_table_item(row, 1, operation.new_name)
-            self._set_table_item(row, 2, date_text)
-            self._set_table_item(row, 3, operation.date_source)
-            self._set_table_item(row, 4, target_folder_text)
-            self._set_table_item(row, 5, status_text)
+            self._set_table_item(row, 2, date_text, date_tooltip)
+            self._set_table_item(
+                row, 3, operation.date_source,
+                tr(DATE_SOURCE_DESCRIPTIONS.get(operation.date_source, operation.date_source)),
+            )
+            self._set_table_item(row, 4, self._display_folder(operation.target_folder),
+                                 str(operation.target_folder))
+            self._set_table_item(
+                row, 5, status_text, operation.skip_reason if operation.skipped else ""
+            )
 
         self.preview_table.scrollToTop()
 
@@ -217,27 +312,43 @@ class PreviewPage(QWidget):
         """Update summary and conflicts labels from RenamePlan."""
         stats = rename_plan.stats
 
-        summary_text = (
-            f"Files found: {stats.files_found} | "
-            f"EXIF dates: {stats.exif_dates} | "
-            f"File dates: {stats.file_dates} | "
-            f"Planned operations: {stats.planned_operations} | "
-            f"Skipped: {stats.skipped} | "
-            f"Ignored files: {stats.ignored_files} | "
-            f"Conflicts: {stats.conflicts} | "
-            f"Errors: {stats.errors}"
+        summary_text = tr(
+            "Files found: {files} | EXIF dates: {exif} | Video dates: {video} | "
+            "Name dates: {name} | File dates: {file} | Planned operations: {planned} | "
+            "Skipped: {skipped} | Ignored files: {ignored} | Conflicts: {conflicts} | "
+            "Errors: {errors}"
+        ).format(
+            files=stats.files_found,
+            exif=stats.exif_dates,
+            video=stats.video_dates,
+            name=stats.name_dates,
+            file=stats.file_dates,
+            planned=stats.planned_operations,
+            skipped=stats.skipped,
+            ignored=stats.ignored_files,
+            conflicts=stats.conflicts,
+            errors=stats.errors,
         )
+
+        shifted = sum(1 for photo in rename_plan.photos if photo.time_shift)
+        if shifted:
+            summary_text += " | " + tr("Time-corrected: {count}").format(count=shifted)
+
         self.summary_label.setText(summary_text)
+        self.notes_label.setText(rename_plan.notes)
+        self.notes_label.setVisible(bool(rename_plan.notes))
 
         if rename_plan.conflicts:
             self.conflicts_label.setText("\n".join(rename_plan.conflicts))
         else:
-            self.conflicts_label.setText("No conflicts.")
+            self.conflicts_label.setText(tr("No conflicts."))
 
     def _set_execution_controls_enabled(self, enabled: bool) -> None:
         """Enable or disable page buttons during execution."""
         self.back_button.setEnabled(enabled)
         self.execute_button.setEnabled(enabled)
+        can_shift = bool(self.current_rename_plan and self.current_rename_plan.settings)
+        self.time_shift_button.setEnabled(enabled and can_shift)
 
     def _reset_progress_ui(self) -> None:
         """Hide and reset execution progress widgets."""
@@ -266,51 +377,60 @@ class PreviewPage(QWidget):
         self._update_summary_labels(rename_plan)
         self._reset_progress_ui()
 
-    def _build_completion_summary(self) -> str:
-        """Build summary text after successful execution."""
+    # ------------------------------------------------------- time shift
+
+    def _handle_time_shift(self) -> None:
+        """Let the user shift the time per camera and rebuild the preview."""
+        from core.planner import replan_with_time_shifts
+        from gui.pages.time_shift_dialog import TimeShiftDialog
+
+        plan = self.current_rename_plan
+        if plan is None or not plan.settings:
+            return
+
+        current = {}
+        for photo in plan.photos:
+            if photo.time_shift:
+                current[photo.camera_name] = photo.time_shift
+
+        dialog = TimeShiftDialog(list_cameras(plan.photos), current, self)
+
+        if dialog.exec() != TimeShiftDialog.Accepted:
+            return
+
+        try:
+            new_plan = replan_with_time_shifts(plan, dialog.shifts())
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                tr("Preview error"),
+                tr("An error occurred during preview:\n\n{error}").format(error=error),
+            )
+            return
+
+        self.load_rename_plan(new_plan, self.current_folder_path,
+                              self.log_file_path, self.backup_file_path)
+
+    # ------------------------------------------------------- execution
+
+    def _count_changes(self):
         total_files = len(self.current_rename_plan.operations)
         skipped_files = sum(
             1 for operation in self.current_rename_plan.operations if operation.skipped
         )
-        changed_files = total_files - skipped_files
+        return total_files, total_files - skipped_files, skipped_files
 
-        return (
-            f"Operation completed successfully.\n\n"
-            f"Processed files: {total_files}\n"
-            f"Changed files: {changed_files}\n"
-            f"Skipped files: {skipped_files}"
-        )
+    def _build_completion_summary(self) -> str:
+        """Build summary text after successful execution."""
+        total_files, changed_files, skipped_files = self._count_changes()
+        return tr(
+            "Operation completed successfully.\n\n"
+            "Processed files: {total}\nChanged files: {changed}\nSkipped files: {skipped}"
+        ).format(total=total_files, changed=changed_files, skipped=skipped_files)
 
-    def _build_user_friendly_execution_error(self, error_message: str) -> str:
+    def _build_user_friendly_execution_error(self, error_kind: str, error_message: str) -> str:
         """Convert technical execute error text into a user-friendly message."""
-        lower_message = error_message.lower()
-
-        if "temporary file already exists" in lower_message:
-            return (
-                "The operation could not continue because a temporary working file "
-                "already exists in the selected folder.\n\n"
-                "Try removing old temporary files and run the operation again."
-            )
-
-        if "permission" in lower_message:
-            return (
-                "The operation could not continue because the application does not "
-                "have permission to access one or more files.\n\n"
-                "Close any programs that may be using the files and try again."
-            )
-
-        if "file not found" in lower_message or "no such file" in lower_message:
-            return (
-                "The operation could not continue because one or more files were not found.\n\n"
-                "The selected folder may have changed since preview was created. "
-                "Please go back, create a new preview, and try again."
-            )
-
-        return (
-            "The operation could not be completed.\n\n"
-            "Please review the selected folder and try again.\n\n"
-            f"Technical details:\n{error_message}"
-        )
+        return build_execution_error_message(error_kind, error_message, self.log_file_path)
 
     def start_execution_ui(self) -> None:
         """Prepare progress UI before worker execution starts."""
@@ -321,7 +441,7 @@ class PreviewPage(QWidget):
         self.progress_bar.setVisible(True)
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
-        self.progress_status_label.setText("Preparing file operations...")
+        self.progress_status_label.setText(tr("Preparing file operations..."))
 
     def update_execution_progress(self, current: int, total: int, message: str) -> None:
         """Update progress widgets during execution."""
@@ -341,64 +461,53 @@ class PreviewPage(QWidget):
         if self.progress_bar.maximum() > 0:
             self.progress_bar.setValue(self.progress_bar.maximum())
 
-        self.progress_status_label.setText("Execution completed successfully.")
-
+        self.progress_status_label.setText(tr("Execution completed successfully."))
         summary_text = self._build_completion_summary()
-
-        QMessageBox.information(
-            self,
-            "Execution completed",
-            summary_text,
-        )
-
+        QMessageBox.information(self, tr("Execution completed"), summary_text)
         self.execution_finished.emit(summary_text)
 
-    def finish_execution_error(self, error_message: str) -> None:
+    def finish_execution_error(self, error_kind: str, error_message: str) -> None:
         """Show execution error and keep user on preview page."""
         self.is_executing = False
         self._set_execution_controls_enabled(True)
 
-        friendly_message = self._build_user_friendly_execution_error(error_message)
+        # The preview no longer matches the files on disk:
+        # a new preview is required before executing again.
+        self.execute_button.setEnabled(False)
+        self.time_shift_button.setEnabled(False)
+        self.progress_status_label.setText(
+            tr("Execution failed. Go back and create a new preview.")
+        )
 
         QMessageBox.critical(
             self,
-            "Execution failed",
-            friendly_message,
+            tr("Execution failed"),
+            self._build_user_friendly_execution_error(error_kind, error_message),
         )
 
     def _handle_execute(self) -> None:
         """Validate execution and request background execution."""
         if self.current_rename_plan is None:
-            QMessageBox.information(
-                self,
-                "Missing preview",
-                "No preview data is loaded.",
-            )
+            QMessageBox.information(self, tr("Missing preview"), tr("No preview data is loaded."))
             return
 
         if self.current_rename_plan.conflicts:
             QMessageBox.warning(
                 self,
-                "Execution blocked",
-                "Conflicts were detected. Execution is blocked until conflicts are resolved.",
+                tr("Execution blocked"),
+                tr("Conflicts were detected. Execution is blocked until conflicts are resolved."),
             )
             return
 
-        total_files = len(self.current_rename_plan.operations)
-        skipped_files = sum(
-            1 for operation in self.current_rename_plan.operations if operation.skipped
-        )
-        changed_files = total_files - skipped_files
+        total_files, changed_files, skipped_files = self._count_changes()
 
         confirmation = QMessageBox.question(
             self,
-            "Confirm execution",
-            (
-                f"Do you want to execute these operations?\n\n"
-                f"Processed files: {total_files}\n"
-                f"Files with changes: {changed_files}\n"
-                f"Skipped files: {skipped_files}"
-            ),
+            tr("Confirm execution"),
+            tr(
+                "Do you want to execute these operations?\n\n"
+                "Processed files: {total}\nFiles with changes: {changed}\nSkipped files: {skipped}"
+            ).format(total=total_files, changed=changed_files, skipped=skipped_files),
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )

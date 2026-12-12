@@ -81,6 +81,148 @@ Example result:
 
 ---
 
+### Sort trips by location
+
+Moves photos from trips and holidays into folders named after the place,
+for example:
+
+```
+2024-08 Horní Planá/
+2025-08 Svoboda nad Úpou, Karpacz/
+2025-07-08 Praha/
+2025-07-24 Praha/
+```
+
+* **Home** is found automatically: the place where you take photos on the most
+  different days. Photos taken at home are not moved.
+* A **trip** is a sequence of photos taken further than the minimum distance
+  from home (default 30 km). A photo taken at home in between, or a pause
+  longer than 36 hours, ends the trip, so Prague in January and Prague in
+  September are two different folders.
+* Trips with fewer files than the minimum (default 6) stay where they are.
+* **Videos** and camera photos without GPS are added to a trip by the time
+  they were taken. Screenshots and photos received in chat apps are not.
+* The folder is named after the place where most of the trip's photos were
+  taken (a second place is added when it has at least a quarter of the
+  photos). When a month and place repeat, the full date is used.
+* File names follow the selected rename format (or the original names are kept).
+* Place names are found **offline** from bundled GeoNames data (towns and
+  villages with at least 1000 inhabitants); photo positions are never sent
+  anywhere. Well-known foreign cities get Czech names (Vídeň, Drážďany).
+* Move or copy; Undo works for move.
+
+Command line example:
+
+```
+python -m cli.main --action trips --path "D:\Photos" --subfolders --min-distance 30 --min-photos 6 --rename
+```
+
+Place data: © GeoNames (https://www.geonames.org/), CC BY 4.0, see
+`assets/GEONAMES_LICENSE.txt`. Regenerate with `tools/build_places.py`.
+
+---
+
+### Remove similar photos (series)
+
+When you take many photos in a row (for example 10 photos in 3 seconds),
+the application finds them and keeps only the best one or two.
+
+* Photos are compared **by their content**: every photo gets a small
+  fingerprint of how it looks, so similar photos are recognized even when
+  their names or dates differ slightly.
+* Only photos taken one after another form a series. The maximum time
+  between them can be set (3 s, 10 s, 1 minute, 5 minutes or no limit).
+* Similarity can be set to *strict*, *normal* or *loose*.
+* The sharpest photos are pre-selected to keep. In the preview you see all
+  series with thumbnails; click a photo to keep or reject it, right-click to
+  open it in full size.
+* **Nothing is deleted.** Rejected photos are moved to the folder
+  `_Vyřazené série` inside the selected folder. Undo restores them; when you
+  are happy with the result, delete the folder yourself.
+* Videos are not analyzed.
+
+Command line example:
+
+```
+python -m cli.main --action series --path "D:\Photos\Holiday" --keep 2 --similarity normal --max-gap 60
+```
+
+---
+
+### Remove exact duplicates
+
+Finds photos and videos with exactly the same content (the same file saved
+more than once), even when their names differ, e.g. `IMG_0001.jpg` and
+`IMG_0001 (1).jpg`.
+
+* Files are compared by size and then by a SHA-256 hash of their content,
+  so only truly identical files are found.
+* One copy of each file is kept: preferably the one whose name does not look
+  like a copy (`(1)`, `- Copy`, `- kopie`), otherwise the oldest one.
+  The selection can be changed in the preview.
+* **Nothing is deleted.** Extra copies are moved to the folder `_Duplicity`
+  (their subfolder path is kept inside it). Undo restores them.
+* Turn on **Include subfolders** to find the same photo stored in different folders.
+
+Command line example:
+
+```
+python -m cli.main --action duplicates --path "D:\Photos" --subfolders
+```
+
+---
+
+### Include subfolders
+
+The **Include subfolders** option processes files in all subfolders of the
+selected folder:
+
+* *Rename photos* renames files inside their own subfolder; every folder has
+  its own numbering (`_001`, `_002`, ...).
+* *Organize* actions move or copy files from all subfolders into the date
+  folders of the selected folder.
+* Series are searched within each folder separately.
+* Folders created by the application (`_Vyřazené série`, `_Duplicity`) and
+  system folders are skipped.
+
+Command line: add `--subfolders`.
+
+---
+
+### Time correction
+
+When a camera had a wrongly set clock (not switched to summer time, wrong
+date after a battery change, home time zone on a holiday abroad), click
+**Time correction...** in the preview. The dialog lists all cameras found in
+the folder with their photo count and date range, and lets you shift the
+time of each camera (days, hours, minutes). The preview is updated
+immediately.
+
+The corrected time is used only for the new names and folders. The files
+themselves, including their EXIF data, are not changed. The log shows the
+correction (e.g. `[EXIF +1:00]`).
+
+Command line:
+
+```
+python -m cli.main --path "D:\Photos" --list-cameras
+python -m cli.main --action rename --path "D:\Photos" --time-shift "Canon EOS 450D=+1:00"
+python -m cli.main --action rename --path "D:\Photos" --time-shift -0:30
+```
+
+A shift without a camera name applies to all files.
+
+---
+
+### Language
+
+The application is available in **Czech** and **English**. The language is
+chosen automatically from the Windows language and can be switched in the top
+right corner of the main window. The environment variable
+`SORTMYPHOTOS_LANG=cs` or `en` overrides the automatic choice.
+
+---
+
 ### Source detection
 
 The application can automatically detect the source of some files.
@@ -138,6 +280,17 @@ Undo is **not needed for copy mode**, because the original files remain unchange
 
 Undo uses a backup file created during execution.
 
+The backup (`rename_backup.json`) and the log (`rename_log.txt`) are stored in:
+
+```
+%LOCALAPPDATA%\SortMyPhotos\
+```
+
+so undo keeps working after the application is closed.
+
+* A copy operation does not replace the backup, so the last rename/move stays undoable.
+* After a successful undo the backup is renamed to `rename_backup.json.undone`, so the same undo cannot run twice.
+
 ---
 
 # Supported file types
@@ -175,13 +328,25 @@ Undo uses a backup file created during execution.
 
 The application tries to determine the correct date using the following priority:
 
-1. EXIF metadata (preferred)
-2. File modification date
+1. EXIF metadata (preferred) – the capture date (`DateTimeOriginal`) first, then `DateTimeDigitized`, and only then the modification date `DateTime` written by editors
+2. Video metadata – the recording date stored in MP4, MOV, M4V and 3GP files (converted from UTC to local time)
+3. Date in the file name – for example `IMG-20240321-WA0001.jpg` (WhatsApp), `Screenshot_20240321-153045.png`, `signal-2024-03-21-153045.jpg`, `20240321_153045.jpg`, `PXL_20240321_153045123.jpg`
+4. File modification date
+
+HEIC/HEIF photos (iPhone) need the optional `pillow-heif` package to read EXIF:
+
+```
+pip install pillow-heif
+```
+
+Without it, HEIC files use the file modification date.
 
 The preview shows whether the date came from:
 
 ```
 EXIF
+VIDEO
+NAME
 FILE
 ```
 
@@ -196,6 +361,9 @@ SortMyPhotos includes several safety mechanisms:
 * duplicate name protection
 * backup file for undo
 * automatic stopping if a risky situation is detected
+* if an operation fails in the middle (for example a file is open in another program), all changes made so far are reverted automatically
+* execution is refused if files changed after the preview was created
+* copy mode never overwrites existing files
 
 A log file is also created for every execution.
 
@@ -204,11 +372,12 @@ A log file is also created for every execution.
 # How to use
 
 1. Select an **input folder** containing photos or videos.
-2. Choose the desired **action**.
-3. Adjust the **options** if necessary.
-4. Click **Preview**.
-5. Review the planned operations.
-6. Click **Execute** to apply the changes.
+2. Turn on **Include subfolders** if needed.
+3. Choose the desired **action**.
+4. Adjust the **options** if necessary.
+5. Click **Preview** (or **Find series** / **Find duplicates**).
+6. Review the planned operations; use **Time correction...** if a camera had a wrong clock.
+7. Click **Execute** to apply the changes.
 
 ---
 
@@ -220,3 +389,10 @@ The application is built using:
 * PySide6 (Qt GUI)
 * Pillow (EXIF metadata reading)
 
+---
+
+# License
+
+This project is currently under development.
+
+License will be defined in the future.

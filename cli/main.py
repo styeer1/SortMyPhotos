@@ -1,7 +1,23 @@
 """CLI entry point for SortMyPhotos."""
 
 import argparse
-import os
+
+from core.app_paths import get_backup_file_path, get_log_file_path
+from core.constants import DUPLICATES_FOLDER_NAME
+from core.duplicates import find_duplicates
+from core.planner import (
+    build_duplicates_plan,
+    build_series_plan,
+    build_trips_plan,
+    plan_operations,
+    trip_display_folder,
+)
+from core.renamer import execute_operations, undo_operations
+from core.scanner import scan_folder
+from core.similarity import REJECTED_FOLDER_NAME, analyze_series
+from core.sorter import SORT_BY_DAY, SORT_BY_MONTH, SORT_BY_YEAR
+from core.trips import find_trips
+from core.time_shift import ALL_CAMERAS, apply_time_shifts, format_time_shift, list_cameras, parse_time_shift
 
 
 RESET = "\033[0m"
@@ -11,16 +27,9 @@ GREEN = "\033[32m"
 YELLOW = "\033[33m"
 CYAN = "\033[36m"
 
-from core.planner import plan_operations
-from core.renamer import execute_operations, undo_operations
-from core.scanner import scan_folder
-from core.sorter import SORT_BY_DAY, SORT_BY_MONTH, SORT_BY_YEAR
-
-
-BASE_DIR = os.path.dirname(os.path.dirname(__file__))
-PHOTOS_FOLDER = os.path.join(BASE_DIR, "photos")
-LOG_FILE = os.path.join(BASE_DIR, "rename_log.txt")
-BACKUP_FILE = os.path.join(BASE_DIR, "rename_backup.json")
+# Shared with the GUI, so undo works no matter which one made the change.
+LOG_FILE = str(get_log_file_path())
+BACKUP_FILE = str(get_backup_file_path())
 
 
 def color_text(text, color):
@@ -61,19 +70,88 @@ def parse_arguments():
 
     parser.add_argument(
         "--path",
-        default=PHOTOS_FOLDER,
-        help="Path to the folder with media files.",
+        help="Path to the folder with media files. If omitted, you will be asked.",
     )
 
     parser.add_argument(
         "--action",
-        choices=["rename", "organize", "rename_and_organize"],
+        choices=["rename", "organize", "rename_and_organize", "trips", "series", "duplicates"],
         help=(
             "Action to perform: "
             "rename = rename files in place, "
             "organize = move/copy into folders and keep original names, "
-            "rename_and_organize = move/copy into folders and rename by date."
+            "rename_and_organize = move/copy into folders and rename by date, "
+            "series = move away similar photos from series, keep the sharpest, "
+            "duplicates = move away extra copies of identical files, "
+            "trips = move photos from trips into folders named after the place."
         ),
+    )
+
+    parser.add_argument(
+        "--min-distance",
+        type=int,
+        default=30,
+        help="Trips action: minimum distance from home in km (default 30).",
+    )
+
+    parser.add_argument(
+        "--min-photos",
+        type=int,
+        default=6,
+        help="Trips action: minimum number of files in a trip (default 6).",
+    )
+
+    parser.add_argument(
+        "--rename",
+        action="store_true",
+        help="Trips action: rename files by date (YYYYMMDD_001) instead of keeping names.",
+    )
+
+    parser.add_argument(
+        "--subfolders",
+        action="store_true",
+        help="Also process files in all subfolders.",
+    )
+
+    parser.add_argument(
+        "--time-shift",
+        action="append",
+        default=[],
+        metavar="[CAMERA=]SHIFT",
+        help=(
+            "Correct the time of a camera with a wrong clock, e.g. "
+            "--time-shift \"Canon EOS 450D=+1:00\" or --time-shift -0:30 (all files). "
+            "Can be used more times. Only names/folders use it, files are not changed. "
+            "Use --list-cameras to see camera names."
+        ),
+    )
+
+    parser.add_argument(
+        "--list-cameras",
+        action="store_true",
+        help="Only list cameras found in the folder (for --time-shift) and exit.",
+    )
+
+    parser.add_argument(
+        "--keep",
+        type=int,
+        choices=[1, 2, 3],
+        default=1,
+        help="Series action: how many photos to keep from each series (default 1).",
+    )
+
+    parser.add_argument(
+        "--similarity",
+        choices=["strict", "normal", "loose"],
+        default="normal",
+        help="Series action: how similar photos must look (default normal).",
+    )
+
+    parser.add_argument(
+        "--max-gap",
+        type=int,
+        default=60,
+        help="Series action: maximum seconds between photos, 0 = no limit (default 60).",
     )
 
     parser.add_argument(
@@ -197,7 +275,9 @@ def print_stats(stats):
     print(section_title("Run statistics:"))
     print(info_text(f"Files found: {stats.files_found}"))
     print(info_text(f"EXIF dates: {stats.exif_dates}"))
-    print(info_text(f"File dates: {stats.file_dates}"))
+    print(info_text(f"Video dates: {stats.video_dates}"))
+    print(info_text(f"File name dates: {stats.name_dates}"))
+    print(info_text(f"File modification dates: {stats.file_dates}"))
     print(info_text(f"Planned operations: {stats.planned_operations}"))
     print(info_text(f"Skipped: {stats.skipped}"))
     print(info_text(f"Ignored unsupported files: {stats.ignored_files}"))
@@ -258,6 +338,9 @@ def get_action_label(action):
         "rename_photos": "Rename photos",
         "organize_photos": "Organize photos into folders",
         "rename_and_organize": "Rename and organize photos",
+        "find_series": "Remove similar photos (series)",
+        "find_duplicates": "Remove exact duplicates",
+        "sort_trips": "Sort trips by location",
         "undo": "Undo last operation",
     }
     return labels.get(action, action)
@@ -270,8 +353,18 @@ def ask_action():
     print("2 - Organize photos into folders")
     print("3 - Rename and organize photos")
     print("4 - Undo last operation")
+    print("5 - Remove similar photos (series)")
+    print("6 - Remove exact duplicates")
+    print("7 - Sort trips by location")
 
-    choice = input("Enter choice (1/2/3/4): ").strip()
+    choice = input("Enter choice (1/2/3/4/5/6/7): ").strip()
+
+    if choice == "7":
+        return "sort_trips"
+    if choice == "5":
+        return "find_series"
+    if choice == "6":
+        return "find_duplicates"
 
     if choice == "1":
         return "rename_photos"
@@ -338,6 +431,9 @@ def resolve_cli_action(action):
         "rename": "rename_photos",
         "organize": "organize_photos",
         "rename_and_organize": "rename_and_organize",
+        "series": "find_series",
+        "duplicates": "find_duplicates",
+        "trips": "sort_trips",
     }
     return mapping.get(action)
 
@@ -367,6 +463,15 @@ def validate_cli_arguments(args):
     if args.action == "rename" and args.structure:
         raise ValueError("The --structure option can only be used with organize actions.")
 
+    if args.action == "trips" and args.structure:
+        raise ValueError("--structure cannot be used with the trips action.")
+
+    if args.action in {"series", "duplicates"} and (args.structure or args.copy):
+        raise ValueError("--structure and --copy cannot be used with the series or duplicates action.")
+
+    if args.action in {"series", "duplicates", "trips"} and args.time_shift:
+        raise ValueError("--time-shift can only be used with rename and organize actions.")
+
     if args.action == "rename" and args.copy:
         raise ValueError("The --copy option can only be used with organize actions.")
 
@@ -374,6 +479,21 @@ def validate_cli_arguments(args):
         raise ValueError(
             "The --structure option is required for organize actions in command-line mode."
         )
+
+    parse_time_shift_arguments(args.time_shift)
+
+
+def parse_time_shift_arguments(values):
+    """Turn ["Canon EOS 450D=+1:00", "-0:30"] into {camera: timedelta}."""
+    shifts = {}
+
+    for value in values:
+        camera, separator, shift_text = value.rpartition("=")
+        if not separator:
+            camera, shift_text = ALL_CAMERAS, value
+        shifts[camera.strip()] = parse_time_shift(shift_text)
+
+    return shifts
 
 
 def handle_undo(ask_for_confirmation=True):
@@ -393,6 +513,166 @@ def handle_undo(ask_for_confirmation=True):
         print("\nUndo completed successfully.")
 
 
+def handle_series(args):
+    """Find series of similar photos and move the rejected ones away."""
+    print(section_title("Analyzing photos (this may take a while)..."))
+
+    photos, *_ = scan_folder(args.path, recursive=args.subfolders)
+
+    def progress(current, total, message):
+        if current == total or current % 25 == 0:
+            print(f"\r  {current}/{total}", end="", flush=True)
+
+    analysis = analyze_series(
+        photos,
+        keep_count=args.keep,
+        similarity=args.similarity,
+        max_gap_seconds=args.max_gap or None,
+        progress_callback=progress,
+    )
+    print()
+
+    if not analysis.series:
+        print(warning_text(f"No series found among {analysis.analyzed_images} photos."))
+        return
+
+    print(section_title(f"Found {len(analysis.series)} series:"))
+
+    for number, series in enumerate(analysis.series, start=1):
+        print(f"\nSeries {number} ({len(series.photos)} photos, {series.start:%Y-%m-%d %H:%M:%S})")
+        for item in series.photos:
+            mark = success_text("KEEP") if item.keep else warning_text("MOVE")
+            print(f"  {mark}  {item.photo.filename}  sharpness {item.fingerprint.sharpness:.0f}")
+
+    plan = build_series_plan(analysis.series, args.path)
+    moved = sum(1 for operation in plan.operations if not operation.skipped)
+
+    if plan.conflicts:
+        print_conflicts(plan.conflicts)
+        print(error_text("\nOperation was cancelled for safety reasons."))
+        return
+
+    print(info_text(f"\nPhotos to move to \"{REJECTED_FOLDER_NAME}\": {moved}"))
+
+    if args.preview:
+        print("\nPreview mode enabled. No files will be changed.")
+        return
+
+    confirmation = input("\nDo you want to continue? (yes/no): ").strip().lower()
+
+    if confirmation != "yes":
+        print(warning_text("Operation was cancelled."))
+        return
+
+    execute_operations(plan, args.path, LOG_FILE, BACKUP_FILE)
+    print(success_text(f"\nDone. {moved} photo(s) moved to \"{REJECTED_FOLDER_NAME}\"."))
+    print(success_text("Use undo to restore them."))
+
+
+def handle_duplicates(args):
+    """Find exact duplicates and move the extra copies away."""
+    print(section_title("Comparing files..."))
+    photos, *_ = scan_folder(args.path, recursive=args.subfolders)
+    analysis = find_duplicates(photos)
+
+    if not analysis.groups:
+        print(warning_text(f"No exact duplicates found among {analysis.checked_files} files."))
+        return
+
+    print(section_title(f"Found {len(analysis.groups)} groups of identical files:"))
+
+    for number, group in enumerate(analysis.groups, start=1):
+        print(f"\nGroup {number} ({len(group.files)} files, {group.size / 1024 / 1024:.1f} MB each)")
+        for item in group.files:
+            mark = success_text("KEEP") if item.keep else warning_text("MOVE")
+            print(f"  {mark}  {item.photo.path}")
+
+    plan = build_duplicates_plan(analysis.groups, args.path)
+    moved = sum(1 for operation in plan.operations if not operation.skipped)
+
+    if plan.conflicts:
+        print_conflicts(plan.conflicts)
+        print(error_text("\nOperation was cancelled for safety reasons."))
+        return
+
+    print(info_text(
+        f"\nFiles to move to \"{DUPLICATES_FOLDER_NAME}\": {moved} "
+        f"({analysis.wasted_bytes / 1024 / 1024:.1f} MB)"
+    ))
+
+    if args.preview:
+        print("\nPreview mode enabled. No files will be changed.")
+        return
+
+    confirmation = input("\nDo you want to continue? (yes/no): ").strip().lower()
+
+    if confirmation != "yes":
+        print(warning_text("Operation was cancelled."))
+        return
+
+    execute_operations(plan, args.path, LOG_FILE, BACKUP_FILE)
+    print(success_text(f"\nDone. {moved} file(s) moved to \"{DUPLICATES_FOLDER_NAME}\"."))
+    print(success_text("Use undo to restore them."))
+
+
+def handle_trips(args):
+    """Find trips by GPS and move their photos into folders named after the place."""
+    print(section_title("Reading photos and positions..."))
+    photos, scan_errors, ignored_files, _, total_files = scan_folder(
+        args.path, recursive=args.subfolders
+    )
+    analysis = find_trips(photos, min_distance_km=args.min_distance, min_photos=args.min_photos)
+
+    if not analysis.trips:
+        print(warning_text(
+            f"No trips found (photos with GPS: {analysis.gps_photos}, "
+            f"home: {analysis.home_name or '?'})."
+        ))
+        return
+
+    print(info_text(
+        f"Home: {analysis.home_name} - {analysis.home_photos} photos taken at home stay where they are."
+    ))
+    print(section_title(f"Found {len(analysis.trips)} trips:"))
+    for trip in analysis.trips:
+        print(f"  {trip_display_folder(trip, args.path)}  ({len(trip.photos)} files, "
+              f"{trip.start:%Y-%m-%d} - {trip.end:%Y-%m-%d})")
+
+    operation_mode = "copy" if args.copy else "move"
+    naming_mode = "rename_by_date" if args.rename else "keep_original_name"
+    plan = build_trips_plan(analysis.trips, args.path, operation_mode, naming_mode,
+                            scan_errors, ignored_files, total_files)
+
+    if plan.conflicts:
+        print_conflicts(plan.conflicts)
+        print(error_text("\nOperation was cancelled for safety reasons."))
+        return
+
+    if args.preview:
+        print_preview(plan)
+        print("\nPreview mode enabled. No files will be changed.")
+        return
+
+    confirmation = input("\nDo you want to continue? (yes/no): ").strip().lower()
+
+    if confirmation != "yes":
+        print(warning_text("Operation was cancelled."))
+        return
+
+    execute_operations(plan, args.path, LOG_FILE, BACKUP_FILE)
+    print(success_text("\nDone."))
+    print_completion_summary(plan)
+
+
+def print_cameras(photos):
+    """Print cameras found among the photos."""
+    print(section_title("Cameras:"))
+    for camera in list_cameras(photos):
+        name = camera.name or "(no camera info)"
+        print(f"  {name}: {camera.count} file(s), "
+              f"{camera.first_date:%Y-%m-%d %H:%M} - {camera.last_date:%Y-%m-%d %H:%M}")
+
+
 def main():
     """Run the command-line interface."""
     try:
@@ -401,11 +681,13 @@ def main():
         print_header()
 
         if args.undo:
-            handle_undo(args.path, ask_for_confirmation=False)
+            handle_undo(ask_for_confirmation=False)
             return
 
         if args.action:
             action = resolve_cli_action(args.action)
+        elif args.list_cameras:
+            action = "list_cameras"
         else:
             action = ask_action()
 
@@ -413,7 +695,31 @@ def main():
             return
 
         if action == "undo":
-            handle_undo(PHOTOS_FOLDER, ask_for_confirmation=True)
+            handle_undo(ask_for_confirmation=True)
+            return
+
+        if not args.path:
+            args.path = input("\nEnter folder with photos: ").strip().strip('"')
+
+        if not args.path:
+            print(error_text("No folder was entered."))
+            return
+
+        if args.list_cameras:
+            photos, *_ = scan_folder(args.path, recursive=args.subfolders)
+            print_cameras(photos)
+            return
+
+        if action == "find_series":
+            handle_series(args)
+            return
+
+        if action == "find_duplicates":
+            handle_duplicates(args)
+            return
+
+        if action == "sort_trips":
+            handle_trips(args)
             return
 
         sort_mode = None
@@ -435,7 +741,17 @@ def main():
 
         print_selected_options(action, sort_mode, operation_mode)
 
-        photos, scan_errors, ignored_files, file_type_counts, total_files = scan_folder(args.path)
+        photos, scan_errors, ignored_files, file_type_counts, total_files = scan_folder(
+            args.path, recursive=args.subfolders
+        )
+
+        shifts = parse_time_shift_arguments(args.time_shift)
+        if shifts:
+            shifted = apply_time_shifts(photos, shifts)
+            for camera, shift in shifts.items():
+                label = "all files" if camera == ALL_CAMERAS else camera
+                print(info_text(f"Time correction {format_time_shift(shift)}: {label}"))
+            print(info_text(f"Time-corrected files: {shifted}"))
                 
         if not photos:
             print(warning_text("No supported media files were found in the folder."))
@@ -501,8 +817,12 @@ def main():
         print(success_text("\nDone."))
         print_completion_summary(rename_plan)
         print(success_text(f"Log saved to: {LOG_FILE}"))
-        print(success_text(f"Backup saved to: {BACKUP_FILE}"))
 
+        if operation_mode != "copy":
+            print(success_text(f"Backup saved to: {BACKUP_FILE}"))
+
+    except KeyboardInterrupt:
+        print(warning_text("\nCancelled by user."))
     except FileNotFoundError as error:
         print(error_text(f"Error: {error}"))
     except NotADirectoryError as error:
