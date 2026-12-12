@@ -24,7 +24,13 @@ python app.py
 
 # Screenshot
 
-<img width="1127" height="1020" alt="image" src="https://github.com/user-attachments/assets/e4ce17fb-dda8-460c-a5f5-e27f6354a7a4" />
+<p>
+  <img src="docs/screenshot_setup.png" width="49%" alt="SortMyPhotos – choosing an action" />
+  <img src="docs/screenshot_trips_preview.png" width="49%" alt="SortMyPhotos – preview of sorting trips by location" />
+</p>
+
+*Left: choosing an action. Right: preview of sorting trips by location – every trip goes into a folder named after the place.*
+
 ---
 
 # Features
