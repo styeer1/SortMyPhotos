@@ -36,6 +36,8 @@ from core.renamer import (  # noqa: E402
 )
 from core.scanner import scan_folder  # noqa: E402
 
+# Real photos from cameras and phones. They are personal photos, so they are
+# not in the public repository: tests that need them are skipped without them.
 TEST_PHOTOS = PROJECT_DIR / "tests" / "photos_test"
 
 
@@ -80,7 +82,14 @@ class TempFolderTestCase(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def real_photo(self, name):
+        """Return the path of a real test photo; skip the test without them."""
+        if not TEST_PHOTOS.is_dir():
+            self.skipTest("real test photos (tests/photos_test) are not available")
+        return TEST_PHOTOS / name
+
     def copy_test_photos(self, names=None):
+        self.real_photo("")
         for photo in sorted(TEST_PHOTOS.iterdir()):
             if names is None or photo.name in names:
                 shutil.copy2(photo, self.photos / photo.name)
@@ -137,7 +146,7 @@ class ExifTests(TempFolderTestCase):
         }
 
         for name, (date, make) in expected.items():
-            photo = extract_metadata(TEST_PHOTOS / name)
+            photo = extract_metadata(self.real_photo(name))
             self.assertEqual(photo.date, date, name)
             self.assertEqual(photo.date_source, "EXIF", name)
             self.assertEqual(photo.camera_make, make, name)
@@ -168,7 +177,7 @@ class RenameAndUndoTests(TempFolderTestCase):
         self.execute(make_plan(self.photos))
 
         # An older photo from the same day is added and the folder is renamed again.
-        shutil.copy2(TEST_PHOTOS / "P1030098.JPG", self.photos / "P1030098.JPG")
+        shutil.copy2(self.real_photo("P1030098.JPG"), self.photos / "P1030098.JPG")
         before_second = folder_state(self.photos)
         plan = make_plan(self.photos)
         self.assertEqual(plan.conflicts, [])
@@ -209,7 +218,7 @@ class RenameAndUndoTests(TempFolderTestCase):
         self.execute(make_plan(self.photos))
         previous_backup = self.backup.read_text(encoding="utf-8")
 
-        shutil.copy2(TEST_PHOTOS / "IMG_E4292.JPG", self.photos / "IMG_E4292.JPG")
+        shutil.copy2(self.real_photo("IMG_E4292.JPG"), self.photos / "IMG_E4292.JPG")
         plan = make_plan(self.photos, "move", "keep_original_name")
 
         with open(self.photos / "IMG_E4292.JPG", "rb"):
@@ -238,7 +247,7 @@ class CopyTests(TempFolderTestCase):
 
         other = self.tmp / "other"
         other.mkdir()
-        shutil.copy2(TEST_PHOTOS / "IMG_E4292.JPG", other / "IMG_E4292.JPG")
+        shutil.copy2(self.real_photo("IMG_E4292.JPG"), other / "IMG_E4292.JPG")
         execute_operations(
             make_plan(other, "copy", "keep_original_name"), other, self.log, self.backup
         )
