@@ -259,6 +259,17 @@ CS_TEXTS = {
     "Group {number}  ·  the same photo in {count} versions":
         "Skupina {number}  ·  stejná fotka  ·  verzí: {count}",
     "Size: {size}": "Velikost: {size}",
+    "Show only files with an uncertain date": "Zobrazit jen soubory s nejistým datem",
+    "⚠ {count} file(s) have no date of capture. Their date is the date the file was last "
+    "changed, which is often the day it was copied, downloaded or received (e.g. via "
+    "WhatsApp), not the day it was taken. They are highlighted in the table.":
+        "⚠ Souborů bez data pořízení: {count}. Jejich datum je datum poslední změny souboru, "
+        "což bývá den, kdy byl soubor zkopírován, stažen nebo přijat (např. přes WhatsApp), "
+        "a ne den, kdy byla fotka pořízena. V tabulce jsou zvýrazněné.",
+    "{count} of them were saved at about the same time ({period}): they were "
+    "probably received or copied at once, so their dates are most likely wrong.":
+        "Z toho {count} se uložilo skoro najednou ({period}): nejspíš byly přijaté "
+        "nebo zkopírované najednou, takže jejich datum je téměř jistě špatně.",
     "Comparing content of {name}": "Porovnávám obsah {name}",
     "Undo": "Vrátit zpět",
     "Restore the last rename or move operation using the backup file.":

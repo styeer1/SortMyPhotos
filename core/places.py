@@ -1,7 +1,8 @@
 """Offline place names for GPS coordinates.
 
-Uses assets/places.tsv.gz built from GeoNames cities1000 (CC BY 4.0):
-towns and villages with at least 1000 inhabitants. No internet is used.
+Uses assets/places.tsv.gz built from GeoNames (CC BY 4.0): towns and villages
+with at least 1000 inhabitants worldwide (cities1000) and all villages and
+hamlets in the Czech Republic and Slovakia (CZ, SK). No internet is used.
 """
 
 import gzip
@@ -115,7 +116,7 @@ _index = None
 
 
 def get_place_index():
-    """Load the place index once (about 160 000 places, takes about a second)."""
+    """Load the place index once (about 180 000 places, takes about a second)."""
     global _index
     if _index is None:
         _index = PlaceIndex.load()

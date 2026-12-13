@@ -127,8 +127,10 @@ for example:
   photos). When a month and place repeat, the full date is used.
 * File names follow the selected rename format (or the original names are kept).
 * Place names are found **offline** from bundled GeoNames data (towns and
-  villages with at least 1000 inhabitants); photo positions are never sent
-  anywhere. Well-known foreign cities get Czech names (Vídeň, Drážďany).
+  villages with at least 1000 inhabitants, in the Czech Republic and Slovakia
+  all villages); photo positions are never sent anywhere.
+* A trip already sorted into its folder (`YYYY-MM ...`) keeps that folder when
+  sorting again, also when you renamed it, e.g. to `2024-08 Šumava`. Well-known foreign cities get Czech names (Vídeň, Drážďany).
 * Move or copy; Undo works for move.
 
 Command line example:

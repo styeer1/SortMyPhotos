@@ -44,6 +44,10 @@ MINORITY_COUNTRY_SHARE = 0.4
 # Sources whose files are not own camera photos (not added to trips by time).
 _NOT_CAMERA_SOURCES = {"whatsapp", "signal", "messenger", "screenshot"}
 _INVALID_FOLDER_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+# A trip already sorted into a folder keeps it: at least this share of its
+# photos are in one folder named "YYYY-MM ..." (or "YYYY-MM-DD ...") of the trip.
+EXISTING_FOLDER_SHARE = 0.8
+_TRIP_FOLDER_RE = re.compile(r"^(\d{4}-\d{2})(-\d{2})? \S")
 
 
 @dataclass
@@ -152,6 +156,28 @@ def _assign_folder_names(trips):
         seen[trip.folder_name] += 1
         if seen[trip.folder_name] > 1:
             trip.folder_name = f"{trip.folder_name} ({seen[trip.folder_name]})"
+
+    for trip in trips:
+        existing = _existing_trip_folder(trip)
+        if existing:
+            trip.folder_name = existing
+
+
+def _existing_trip_folder(trip):
+    """Name of the folder the trip is already sorted into, or None.
+
+    Running again (after a newer version found a better place name, or after
+    the user renamed the folder, e.g. to "2024-08 Šumava") does not move
+    the photos into a new folder.
+    """
+    folder, count = Counter(photo.path.parent for photo in trip.photos).most_common(1)[0]
+    match = _TRIP_FOLDER_RE.match(folder.name)
+
+    if count < EXISTING_FOLDER_SHARE * len(trip.photos) or not match:
+        return None
+    if match.group(1) not in {f"{trip.start:%Y-%m}", f"{trip.end:%Y-%m}"}:
+        return None
+    return folder.name
 
 
 def find_trips(

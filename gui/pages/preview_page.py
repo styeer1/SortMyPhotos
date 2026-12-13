@@ -3,8 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.date_check import find_saved_batches, has_uncertain_date
 from core.i18n import tr
 from core.time_shift import format_time_shift, list_cameras
 
@@ -30,6 +33,15 @@ DATE_SOURCE_DESCRIPTIONS = {
     "FILE": "File modification date. It may be the date the file was copied or "
             "downloaded, not the date it was taken.",
 }
+
+# Rows with an uncertain date: light yellow with dark text (readable also
+# in the dark Windows theme).
+UNCERTAIN_ROW_BACKGROUND = QColor("#fff3cd")
+UNCERTAIN_ROW_TEXT = QColor("#3d2e00")
+WARNING_STYLE = (
+    "QLabel { background: #fff3cd; color: #3d2e00; border: 1px solid #e0b84c; "
+    "border-radius: 4px; padding: 8px; }"
+)
 
 
 def build_execution_error_message(
@@ -153,6 +165,17 @@ class PreviewPage(QWidget):
             tr("Planned operations"),
             tr("Each row shows one planned rename, move, or copy operation."),
         ))
+
+        self.date_warning_label = QLabel("")
+        self.date_warning_label.setWordWrap(True)
+        self.date_warning_label.setStyleSheet(WARNING_STYLE)
+        self.date_warning_label.setVisible(False)
+        preview_layout.addWidget(self.date_warning_label)
+
+        self.uncertain_only_checkbox = QCheckBox(tr("Show only files with an uncertain date"))
+        self.uncertain_only_checkbox.setVisible(False)
+        self.uncertain_only_checkbox.toggled.connect(self._apply_row_filter)
+        preview_layout.addWidget(self.uncertain_only_checkbox)
 
         self.preview_table = QTableWidget()
         self.preview_table.setColumnCount(6)
@@ -306,7 +329,61 @@ class PreviewPage(QWidget):
                 row, 5, status_text, operation.skip_reason if operation.skipped else ""
             )
 
+            if has_uncertain_date(operation.date_source):
+                for column in range(self.preview_table.columnCount()):
+                    item = self.preview_table.item(row, column)
+                    item.setBackground(UNCERTAIN_ROW_BACKGROUND)
+                    item.setForeground(UNCERTAIN_ROW_TEXT)
+
+        self._apply_row_filter()
         self.preview_table.scrollToTop()
+
+    def _apply_row_filter(self) -> None:
+        """Hide rows with a reliable date when only uncertain dates are wanted."""
+        plan = self.current_rename_plan
+        only_uncertain = self.uncertain_only_checkbox.isChecked()
+
+        for row in range(self.preview_table.rowCount()):
+            uncertain = plan is not None and has_uncertain_date(plan.operations[row].date_source)
+            self.preview_table.setRowHidden(row, only_uncertain and not uncertain)
+
+    def _update_date_warning(self, rename_plan) -> None:
+        """Warn about files whose date is only the date the file was changed."""
+        uncertain = [
+            operation for operation in rename_plan.operations
+            if has_uncertain_date(operation.date_source)
+        ]
+
+        self.date_warning_label.setVisible(bool(uncertain))
+        self.uncertain_only_checkbox.setVisible(bool(uncertain))
+        if not uncertain:
+            self.uncertain_only_checkbox.setChecked(False)
+            return
+
+        text = tr(
+            "⚠ {count} file(s) have no date of capture. Their date is the date the file was "
+            "last changed, which is often the day it was copied, downloaded or received (e.g. "
+            "via WhatsApp), not the day it was taken. They are highlighted in the table."
+        ).format(count=len(uncertain))
+
+        batches = find_saved_batches(
+            operation.photo_date - operation.time_shift for operation in uncertain
+        )
+        if batches:
+            batch = batches[0]
+            start, end = f"{batch.start:%Y-%m-%d %H:%M}", f"{batch.end:%Y-%m-%d %H:%M}"
+            if end == start:
+                period = start
+            elif batch.end.date() == batch.start.date():
+                period = f"{start} – {batch.end:%H:%M}"
+            else:
+                period = f"{start} – {end}"
+            text += "\n" + tr(
+                "{count} of them were saved at about the same time ({period}): they were "
+                "probably received or copied at once, so their dates are most likely wrong."
+            ).format(count=batch.count, period=period)
+
+        self.date_warning_label.setText(text)
 
     def _update_summary_labels(self, rename_plan) -> None:
         """Update summary and conflicts labels from RenamePlan."""
@@ -373,6 +450,7 @@ class PreviewPage(QWidget):
         self.current_folder_path = folder_path
         self.log_file_path = log_file_path
         self.backup_file_path = backup_file_path
+        self._update_date_warning(rename_plan)
         self._fill_preview_table(rename_plan)
         self._update_summary_labels(rename_plan)
         self._reset_progress_ui()

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5
+
+* The preview warns about files without a date of capture (their date is only
+  the file change date, often the day they were received or copied) and
+  highlights them; files saved at about the same time are pointed out, and
+  a checkbox shows only these files.
+* More exact place names: all villages in the Czech Republic and Slovakia were
+  added (for example Stříbrná Skalice instead of Sázava). The place data grew
+  by 0.2 MB.
+* Sort trips by location: a trip already sorted into its folder
+  (`YYYY-MM ...`) keeps that folder, also when it was renamed.
+
 ## 1.4
 
 * Remove duplicates now also finds the same photo in another size or quality,

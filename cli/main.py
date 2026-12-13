@@ -294,6 +294,13 @@ def print_stats(stats):
     print(info_text(f"Conflicts: {stats.conflicts}"))
     print(info_text(f"Errors: {stats.errors}"))
 
+    if stats.file_dates:
+        print(warning_text(
+            f"Warning: {stats.file_dates} file(s) have no date of capture and use the file "
+            "modification date. It is often the day the file was copied, downloaded or "
+            "received (e.g. via WhatsApp), not the day it was taken. They are marked FILE."
+        ))
+
 
 def print_operation_summary(rename_plan):
     """Print a short operation summary before confirmation."""
