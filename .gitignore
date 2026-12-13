@@ -13,3 +13,6 @@ tests/photos_test/
 
 # Editor
 .vscode/
+
+# Manual backups of the project
+zálohy/

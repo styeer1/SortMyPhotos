@@ -180,10 +180,10 @@ class SetupPage(QWidget):
                "e.g. \"2024-08 Český Krumlov\". Photos taken at home stay where they are.")
         )
 
-        self.duplicates_radio = QRadioButton(tr("Remove exact duplicates"))
+        self.duplicates_radio = QRadioButton(tr("Remove duplicates"))
         self.duplicates_radio.setToolTip(
-            tr("Find files with exactly the same content (the same photo saved more than once) "
-               "and keep only one copy.")
+            tr("Find the same photo or video saved more than once, also in another size or "
+               "quality, and keep only one copy.")
         )
 
         self.undo_radio = QRadioButton(tr("Undo"))
@@ -490,10 +490,10 @@ class SetupPage(QWidget):
         return page
 
     def _build_duplicates_page(self) -> QWidget:
-        """Create options page for the exact duplicates action."""
+        """Create options page for the duplicates action."""
         page, layout = self._new_options_page(8)
 
-        layout.addWidget(bold_label(tr("Exact duplicates")))
+        layout.addWidget(bold_label(tr("Duplicates")))
 
         help_label = QLabel(
             tr("Finds photos and videos whose content is exactly the same, even when "
@@ -509,6 +509,18 @@ class SetupPage(QWidget):
                "in different folders.")
         )
         layout.addWidget(help_label)
+
+        self.similar_duplicates_checkbox = QCheckBox(
+            tr("Also find the same photo in another size or quality (e.g. sent via WhatsApp)")
+        )
+        self.similar_duplicates_checkbox.setChecked(True)
+        self.similar_duplicates_checkbox.setToolTip(
+            tr("Photos are compared by their content, so also a smaller copy without the date "
+               "is found. The version with the date and the highest resolution is kept.\n"
+               "Photos with text or stickers added may count as the same photo too: check "
+               "the preview. Comparing takes longer for many photos.")
+        )
+        layout.addWidget(self.similar_duplicates_checkbox)
 
         layout.addStretch()
         return page
@@ -629,7 +641,7 @@ class SetupPage(QWidget):
             "rename_and_organize": tr("Rename and organize"),
             "sort_trips": tr("Sort trips by location"),
             "find_series": tr("Remove similar photos (series)"),
-            "find_duplicates": tr("Remove exact duplicates"),
+            "find_duplicates": tr("Remove duplicates"),
             "undo": tr("Undo"),
         }
         return action_map.get(self._get_selected_action_key(), "")
@@ -715,7 +727,7 @@ class SetupPage(QWidget):
         elif action_key == "find_duplicates":
             self.preview_button.setText(tr("Find duplicates"))
             self.preview_button.setToolTip(
-                tr("Compare files and show exact duplicates. No files are changed.")
+                tr("Compare files and show duplicates. No files are changed.")
             )
         else:
             self.preview_button.setText(tr("Preview"))
@@ -965,7 +977,7 @@ class SetupPage(QWidget):
         self.preview_requested.emit(plan, folder_path)
 
     def _handle_find_duplicates(self, folder_path: str) -> None:
-        """Find exact duplicates with a progress dialog."""
+        """Find duplicates with a progress dialog."""
         from core.duplicates import find_duplicates
         from core.similarity import AnalysisCancelled, make_thumbnail
         from gui.pages.series_page import THUMBNAIL_SIZE
@@ -983,18 +995,23 @@ class SetupPage(QWidget):
                     dialog, tr("Step 2 of 3: comparing files")
                 ),
                 should_cancel=dialog.wasCanceled,
+                similar=self.similar_duplicates_checkbox.isChecked(),
             )
 
-            # One thumbnail per group is enough: all files look the same.
-            items = [group.files[0] for group in analysis.groups]
-            first_thumbnails = self._make_thumbnails(
+            # Identical files look the same: one thumbnail per group is enough.
+            # Versions of one photo may differ (e.g. added text): every file gets one.
+            items = [
+                item for group in analysis.groups
+                for item in (group.files if group.similar else group.files[:1])
+            ]
+            made_thumbnails = self._make_thumbnails(
                 items, dialog, tr("Step 3 of 3: creating previews"), make_thumbnail, THUMBNAIL_SIZE
             )
             thumbnails = {}
             for group in analysis.groups:
-                image = first_thumbnails.get(str(group.files[0].photo.path))
                 for item in group.files:
-                    thumbnails[str(item.photo.path)] = image
+                    source = item if group.similar else group.files[0]
+                    thumbnails[str(item.photo.path)] = made_thumbnails.get(str(source.photo.path))
 
         except AnalysisCancelled:
             dialog.close()
@@ -1014,7 +1031,7 @@ class SetupPage(QWidget):
             QMessageBox.information(
                 self,
                 tr("No duplicates found"),
-                tr("Checked files: {count}\n\nNo exact duplicates were found.")
+                tr("Checked files: {count}\n\nNo duplicates were found.")
                 .format(count=analysis.checked_files),
             )
             return

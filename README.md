@@ -169,14 +169,20 @@ python -m cli.main --action series --path "D:\Photos\Holiday" --keep 2 --similar
 
 ---
 
-### Remove exact duplicates
+### Remove duplicates
 
 Finds photos and videos with exactly the same content (the same file saved
 more than once), even when their names differ, e.g. `IMG_0001.jpg` and
 `IMG_0001 (1).jpg`.
 
-* Files are compared by size and then by a SHA-256 hash of their content,
-  so only truly identical files are found.
+* Files are compared by size and then by a SHA-256 hash of their content.
+* With **Also find the same photo in another size or quality** (on by default)
+  also copies sent via WhatsApp or Messenger are found: they are smaller, saved
+  with a lower quality and usually have no date. Photos are compared by their
+  content (a 256-bit fingerprint of a tiny version of the image). The version
+  with the date and the highest resolution is kept; two photos with different
+  dates (two shots of a series) are never joined. Photos with added text or
+  stickers may count as the same photo too, so check the preview.
 * One copy of each file is kept: preferably the one whose name does not look
   like a copy (`(1)`, `- Copy`, `- kopie`), otherwise the oldest one.
   The selection can be changed in the preview.
@@ -187,7 +193,7 @@ more than once), even when their names differ, e.g. `IMG_0001.jpg` and
 Command line example:
 
 ```
-python -m cli.main --action duplicates --path "D:\Photos" --subfolders
+python -m cli.main --action duplicates --path "D:\Photos" --subfolders --similar
 ```
 
 ---

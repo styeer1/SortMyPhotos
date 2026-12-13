@@ -48,7 +48,7 @@ class MainWindow(QMainWindow):
         self.setup_scroll.setWidget(self.setup_page)
 
         self.preview_page = PreviewPage()
-        # Shows series of similar photos and exact duplicates.
+        # Shows series of similar photos and duplicates.
         self.series_page = SeriesPage()
 
         # The page that started the current execution (preview or series page).
@@ -135,7 +135,7 @@ class MainWindow(QMainWindow):
         )
         self.stack.setCurrentWidget(self.series_page)
         self.statusBar().showMessage(
-            tr("Found {count} groups of exact duplicates").format(count=len(analysis.groups))
+            tr("Found {count} groups of duplicates").format(count=len(analysis.groups))
         )
 
     def _start_execute_worker(

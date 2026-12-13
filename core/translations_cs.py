@@ -158,7 +158,7 @@ CS_TEXTS = {
         "Provádění selhalo. Vraťte se zpět a spusťte hledání znovu.",
     "Click to switch between Keep and Move.\nRight-click to open the photo.":
         "Kliknutím přepnete mezi Ponechat a Přesunout.\nPravým tlačítkem fotku otevřete.",
-    "Exact duplicates": "Přesné duplicity",
+    "Duplicates": "Duplicity",
     "Select originals again": "Znovu vybrat originály",
     "Reset the selection: keep one original of every group.":
         "Obnoví výběr: v každé skupině ponechá jeden originál.",
@@ -194,10 +194,10 @@ CS_TEXTS = {
         "Přesunout {count} soubor(ů) do složky „{folder}“?\n\nSložka: {path}\n\nNic se "
         "nesmaže. Soubory můžete vrátit funkcí Zpět, nebo složku sami smazat, až budete "
         "s výsledkem spokojení.",
-    "Files in each group have exactly the same content. Green files will be kept, red files "
-    "will be moved to the folder \"{folder}\" inside the selected folder; nothing is deleted "
-    "and Undo can restore them. Click a file to change it, right-click to open it.":
-        "Soubory v každé skupině mají úplně stejný obsah. Zelené soubory zůstanou, červené se "
+    "Every group is the same photo or file saved more than once. Green files will be kept, "
+    "red files will be moved to the folder \"{folder}\" inside the selected folder; nothing is "
+    "deleted and Undo can restore them. Click a file to change it, right-click to open it.":
+        "Každá skupina je stejná fotka nebo soubor uložený vícekrát. Zelené soubory zůstanou, červené se "
         "přesunou do složky „{folder}“ ve vybrané složce. Nic se nemaže a funkce Vrátit zpět je "
         "vrátí. Kliknutím výběr změníte, pravým tlačítkem soubor otevřete.",
     "Green photos will be kept. Red photos will be moved to the folder \"{folder}\" inside "
@@ -241,11 +241,25 @@ CS_TEXTS = {
     "Remove similar photos (series)": "Odstranit podobné fotky (série)",
     "Find series of similar photos taken one after another and keep only the best one(s).":
         "Najde série podobných fotek pořízených po sobě a ponechá jen ty nejlepší.",
-    "Remove exact duplicates": "Odstranit přesné duplicity",
-    "Find files with exactly the same content (the same photo saved more than once) and "
-    "keep only one copy.":
-        "Najde soubory s úplně stejným obsahem (stejná fotka uložená vícekrát) "
+    "Remove duplicates": "Odstranit duplicity",
+    "Find the same photo or video saved more than once, also in another size or quality, "
+    "and keep only one copy.":
+        "Najde stejnou fotku nebo video uložené vícekrát, i v jiné velikosti či kvalitě, "
         "a ponechá jen jednu kopii.",
+    "Also find the same photo in another size or quality (e.g. sent via WhatsApp)":
+        "Najít i stejnou fotku v jiné velikosti nebo kvalitě (např. poslanou přes WhatsApp)",
+    "Photos are compared by their content, so also a smaller copy without the date is found. "
+    "The version with the date and the highest resolution is kept.\n"
+    "Photos with text or stickers added may count as the same photo too: check the preview. "
+    "Comparing takes longer for many photos.":
+        "Fotky se porovnávají podle toho, jak vypadají, takže se najde i zmenšená kopie bez "
+        "data. Ponechá se verze s datem a největším rozlišením.\n"
+        "Za stejnou fotku se může považovat i fotka s dopsaným textem nebo nálepkou: "
+        "zkontrolujte náhled. U velkého množství fotek porovnání chvíli trvá.",
+    "Group {number}  ·  the same photo in {count} versions":
+        "Skupina {number}  ·  stejná fotka  ·  verzí: {count}",
+    "Size: {size}": "Velikost: {size}",
+    "Comparing content of {name}": "Porovnávám obsah {name}",
     "Undo": "Vrátit zpět",
     "Restore the last rename or move operation using the backup file.":
         "Vrátí poslední přejmenování nebo přesun podle uložené zálohy.",
@@ -381,8 +395,8 @@ CS_TEXTS = {
         "Zanalyzuje fotky a ukáže série podobných fotek. Žádné soubory se nezmění.",
     "Analysis error": "Chyba analýzy",
     "Find duplicates": "Najít duplicity",
-    "Compare files and show exact duplicates. No files are changed.":
-        "Porovná soubory a ukáže přesné duplicity. Žádné soubory se nezmění.",
+    "Compare files and show duplicates. No files are changed.":
+        "Porovná soubory a ukáže duplicity. Žádné soubory se nezmění.",
     "Create a preview of planned operations before files are changed.":
         "Vytvoří náhled plánovaných operací, ještě než se soubory změní.",
     "Step 2 of 3: comparing photos": "Krok 2 ze 3: porovnávám fotky",
@@ -391,8 +405,8 @@ CS_TEXTS = {
         "Zanalyzováno fotek: {count}\n\nS aktuálním nastavením nebyly nalezeny žádné série "
         "podobných fotek.",
     "Step 2 of 3: comparing files": "Krok 2 ze 3: porovnávám soubory",
-    "Checked files: {count}\n\nNo exact duplicates were found.":
-        "Zkontrolováno souborů: {count}\n\nNebyly nalezeny žádné přesné duplicity.",
+    "Checked files: {count}\n\nNo duplicates were found.":
+        "Zkontrolováno souborů: {count}\n\nNebyly nalezeny žádné duplicity.",
     "An error occurred during analysis:\n\n{error}": "Při analýze došlo k chybě:\n\n{error}",
 
     # --- time correction dialog
@@ -468,7 +482,7 @@ CS_TEXTS = {
     "There is no saved operation that could be restored.":
         "Není uložena žádná operace, kterou by šlo vrátit.",
     "Found {count} series of similar photos": "Nalezeno sérií podobných fotek: {count}",
-    "Found {count} groups of exact duplicates": "Nalezeno skupin přesných duplicit: {count}",
+    "Found {count} groups of duplicates": "Nalezeno skupin duplicit: {count}",
     "Do you really want to restore the last operation?\n\nOperation: {operation}\n"
     "Folder: {folder}\nFiles: {count}":
         "Opravdu chcete vrátit poslední operaci?\n\nOperace: {operation}\n"

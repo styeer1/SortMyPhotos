@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4
+
+* Remove duplicates now also finds the same photo in another size or quality,
+  for example a copy sent via WhatsApp or Messenger. Photos are compared by
+  their content; the version with the date and the highest resolution is kept.
+  Two photos with different dates are never joined. The option can be turned
+  off; on the command line use `--similar`.
+* The preview shows the resolution and file size of every version.
+* The action is now called **Remove duplicates**.
+* Fixed: in the dark Windows theme the text on photo tiles was hard to read.
+
 ## 1.3.1
 
 * Sort trips by location: a trip folder is now created inside the folder

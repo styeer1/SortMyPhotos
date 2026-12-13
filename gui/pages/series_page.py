@@ -2,7 +2,7 @@
 
 Used for two actions:
 - series of similar photos ("series"),
-- exact duplicates ("duplicates").
+- duplicates, also the same photo in another size or quality ("duplicates").
 Green tiles are kept, red tiles are moved into a subfolder (Undo works).
 """
 
@@ -46,6 +46,7 @@ QToolButton {
     border-radius: 6px;
     padding: 4px;
     background: #fbeaea;
+    color: #1e1e1e;   /* dark text also in the dark Windows theme */
 }
 QToolButton:checked {
     border: 3px solid #27ae60;
@@ -229,10 +230,10 @@ class SeriesPage(QWidget):
         folder = self.target_folder_name
 
         if self.kind == KIND_DUPLICATES:
-            self.title_label.setText(tr("Exact duplicates"))
+            self.title_label.setText(tr("Duplicates"))
             self.info_label.setText(
-                tr("Files in each group have exactly the same content. Green files will be "
-                   "kept, red files will be moved to the folder \"{folder}\" inside the selected "
+                tr("Every group is the same photo or file saved more than once. Green files will "
+                   "be kept, red files will be moved to the folder \"{folder}\" inside the selected "
                    "folder; nothing is deleted and Undo can restore them. Click a file to "
                    "change it, right-click to open it.").format(folder=folder)
             )
@@ -278,6 +279,11 @@ class SeriesPage(QWidget):
         return str(relative) if str(relative) != "." else tr("(selected folder)")
 
     def _group_header(self, number: int, group) -> str:
+        if self.kind == KIND_DUPLICATES and group.similar:
+            return tr("Group {number}  ·  the same photo in {count} versions").format(
+                number=number, count=len(group.files)
+            )
+
         if self.kind == KIND_DUPLICATES:
             return tr("Group {number}  ·  {count} identical files  ·  {size} each").format(
                 number=number, count=len(group.files), size=format_size(group.size)
@@ -297,6 +303,10 @@ class SeriesPage(QWidget):
         if self.kind == KIND_DUPLICATES:
             detail = self._relative_folder(photo.path)
             extra = ""
+            if item.pixels:
+                size = f"{item.width}×{item.height}, {format_size(item.size)}"
+                detail = f"{size}\n{detail}"
+                extra = tr("Size: {size}").format(size=size)
         else:
             detail = f"{photo.date:%H:%M:%S}"
             extra = tr("Sharpness: {value}").format(value=f"{item.fingerprint.sharpness:.0f}")
@@ -354,7 +364,7 @@ class SeriesPage(QWidget):
 
     def load_duplicates(self, analysis, thumbnails: dict, folder_path: str,
                         log_file_path: str, backup_file_path: str) -> None:
-        """Show found groups of exact duplicates."""
+        """Show found groups of duplicates."""
         self._load_groups(KIND_DUPLICATES, analysis, analysis.groups, thumbnails, folder_path,
                           1, log_file_path, backup_file_path)
 
@@ -370,7 +380,7 @@ class SeriesPage(QWidget):
         )
 
         if self.kind == KIND_DUPLICATES:
-            freed = sum(group.size for group in self.groups for item in group.files if not item.keep)
+            freed = sum(item.size for group in self.groups for item in group.files if not item.keep)
             text = tr(
                 "Groups: {groups}  |  Files: {total}  |  Keep: {kept}  |  "
                 "Move away: {moved}  |  Space freed: {size}"

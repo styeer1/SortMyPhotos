@@ -114,6 +114,16 @@ def parse_arguments():
     )
 
     parser.add_argument(
+        "--similar",
+        action="store_true",
+        help=(
+            "Duplicates action: also find the same photo in another size or quality "
+            "(e.g. sent via WhatsApp). The version with the date and the highest "
+            "resolution is kept."
+        ),
+    )
+
+    parser.add_argument(
         "--time-shift",
         action="append",
         default=[],
@@ -339,7 +349,7 @@ def get_action_label(action):
         "organize_photos": "Organize photos into folders",
         "rename_and_organize": "Rename and organize photos",
         "find_series": "Remove similar photos (series)",
-        "find_duplicates": "Remove exact duplicates",
+        "find_duplicates": "Remove duplicates",
         "sort_trips": "Sort trips by location",
         "undo": "Undo last operation",
     }
@@ -570,22 +580,27 @@ def handle_series(args):
 
 
 def handle_duplicates(args):
-    """Find exact duplicates and move the extra copies away."""
+    """Find duplicates and move the extra copies away."""
     print(section_title("Comparing files..."))
     photos, *_ = scan_folder(args.path, recursive=args.subfolders)
-    analysis = find_duplicates(photos)
+    analysis = find_duplicates(photos, similar=args.similar)
 
     if not analysis.groups:
-        print(warning_text(f"No exact duplicates found among {analysis.checked_files} files."))
+        print(warning_text(f"No duplicates found among {analysis.checked_files} files."))
         return
 
-    print(section_title(f"Found {len(analysis.groups)} groups of identical files:"))
+    print(section_title(f"Found {len(analysis.groups)} groups of duplicates:"))
 
     for number, group in enumerate(analysis.groups, start=1):
-        print(f"\nGroup {number} ({len(group.files)} files, {group.size / 1024 / 1024:.1f} MB each)")
+        if group.similar:
+            print(f"\nGroup {number} (the same photo in {len(group.files)} versions)")
+        else:
+            print(f"\nGroup {number} ({len(group.files)} identical files, "
+                  f"{group.size / 1024 / 1024:.1f} MB each)")
         for item in group.files:
             mark = success_text("KEEP") if item.keep else warning_text("MOVE")
-            print(f"  {mark}  {item.photo.path}")
+            size = f"  ({item.width}x{item.height})" if item.pixels else ""
+            print(f"  {mark}  {item.photo.path}{size}")
 
     plan = build_duplicates_plan(analysis.groups, args.path)
     moved = sum(1 for operation in plan.operations if not operation.skipped)
