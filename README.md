@@ -6,6 +6,8 @@ SortMyPhotos scans a folder with photos and videos and allows you to preview and
 
 The application is designed to be safe and transparent. Every operation can be previewed before execution, and a backup file is created to allow undoing the last operation.
 
+**Website:** [sortmyphotos.eu](https://sortmyphotos.eu/en/) ([česky](https://sortmyphotos.eu/))
+
 ---
 
 # Download
@@ -128,9 +130,10 @@ for example:
 * File names follow the selected rename format (or the original names are kept).
 * Place names are found **offline** from bundled GeoNames data (towns and
   villages with at least 1000 inhabitants, in the Czech Republic and Slovakia
-  all villages); photo positions are never sent anywhere.
+  all villages); photo positions are never sent anywhere. Well-known foreign
+  cities get Czech names (Vídeň, Drážďany).
 * A trip already sorted into its folder (`YYYY-MM ...`) keeps that folder when
-  sorting again, also when you renamed it, e.g. to `2024-08 Šumava`. Well-known foreign cities get Czech names (Vídeň, Drážďany).
+  sorting again, also when you renamed it, e.g. to `2024-08 Šumava`.
 * Move or copy; Undo works for move.
 
 Command line example:
