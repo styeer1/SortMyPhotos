@@ -24,11 +24,13 @@ python app.py
 
 ---
 
-# Screenshot
+# Screenshots
 
 <p>
   <img src="docs/screenshot_setup.png" width="49%" alt="SortMyPhotos – choosing an action" />
   <img src="docs/screenshot_trips_preview.png" width="49%" alt="SortMyPhotos – preview of sorting trips by location" />
+  <img src="docs/screenshot_series.png" width="49%" alt="SortMyPhotos – series of similar photos, the sharpest one is kept" />
+  <img src="docs/screenshot_duplicates.png" width="49%" alt="SortMyPhotos – the same photo in another size or quality" />
 </p>
 
 *Left: choosing an action. Right: preview of sorting trips by location – every trip goes into a folder named after the place.*
