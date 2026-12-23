@@ -1,8 +1,8 @@
 # SortMyPhotos
 
-Simple offline desktop tool for organizing photos and videos by date.
+Free offline Windows app that sorts photos and videos into folders by date and place.
 
-SortMyPhotos scans a folder with photos and videos and allows you to preview and safely apply operations such as renaming files or organizing them into date-based folders.
+SortMyPhotos scans a folder with photos and videos and sorts them into folders by date. It recognises trips and names their folders after the place, suggests the sharpest of similar shots and finds duplicates, even copies received through WhatsApp. It can rename the files too.
 
 The application is designed to be safe and transparent. Every operation can be previewed before execution, and a backup file is created to allow undoing the last operation.
 
@@ -39,29 +39,6 @@ python app.py
 
 # Features
 
-### Rename photos
-
-Rename files using their photo date.
-
-Supported formats:
-
-* `Date (YYYYMMDD_001)`
-* `Date and time (YYYYMMDD_HHMMSS_001)`
-* `Short date (YYMMDD_001)`
-* `Source and date (source_YYYYMMDD_001)`
-
-Examples:
-
-```
-20240321_001.jpg
-20240321_153045_001.jpg
-240321_001.jpg
-iphone_20240321_001.jpg
-whatsapp_20240321_001.jpg
-```
-
----
-
 ### Organize photos
 
 Move or copy files into date-based folders.
@@ -86,22 +63,6 @@ Files can be either:
 
 * moved to new folders
 * copied while keeping the originals
-
----
-
-### Rename and organize
-
-Combine both operations:
-
-* rename files
-* place them into date-based folders
-
-Example result:
-
-```
-2024/03/21/20240321_001.jpg
-2024/03/21/20240321_002.jpg
-```
 
 ---
 
@@ -201,6 +162,45 @@ Command line example:
 
 ```
 python -m cli.main --action duplicates --path "D:\Photos" --subfolders --similar
+```
+
+---
+
+### Rename photos
+
+Rename files using their photo date.
+
+Supported formats:
+
+* `Date (YYYYMMDD_001)`
+* `Date and time (YYYYMMDD_HHMMSS_001)`
+* `Short date (YYMMDD_001)`
+* `Source and date (source_YYYYMMDD_001)`
+
+Examples:
+
+```
+20240321_001.jpg
+20240321_153045_001.jpg
+240321_001.jpg
+iphone_20240321_001.jpg
+whatsapp_20240321_001.jpg
+```
+
+---
+
+### Rename and organize
+
+Combine both operations:
+
+* rename files
+* place them into date-based folders
+
+Example result:
+
+```
+2024/03/21/20240321_001.jpg
+2024/03/21/20240321_002.jpg
 ```
 
 ---
